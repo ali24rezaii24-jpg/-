@@ -1,0 +1,58 @@
+//@version=5
+indicator("EMA Cross Scalping", shorttitle="EMA Cross", overlay=true)
+
+// تنظیمات EMA
+ema_fast = input.int(9, title="Fast EMA Length", minval=1)
+ema_slow = input.int(21, title="Slow EMA Length", minval=1)
+ema_source = input.source(close, title="EMA Source")
+
+// محاسبه EMA ها
+ema_fast_value = ta.ema(ema_source, ema_fast)
+ema_slow_value = ta.ema(ema_source, ema_slow)
+
+// رسم EMA ها
+plot(ema_fast_value, title="Fast EMA", color=color.blue, linewidth=2)
+plot(ema_slow_value, title="Slow EMA", color=color.orange, linewidth=2)
+
+// محاسبه فاصله بین EMA ها
+ema_distance = math.abs(ema_fast_value - ema_slow_value)
+ema_distance_percent = (ema_distance / ema_slow_value) * 100
+
+// رنگ‌بندی بر اساس روند
+ema_color = ema_fast_value > ema_slow_value ? color.green : color.red
+
+// پر کردن فاصله بین EMA ها
+fill(plot(ema_fast_value), plot(ema_slow_value), color=ema_color, transparency=90, title="EMA Fill")
+
+// سیگنال‌های تقاطع
+golden_cross = ta.crossover(ema_fast_value, ema_slow_value)
+death_cross = ta.crossunder(ema_fast_value, ema_slow_value)
+
+// نمایش سیگنال‌ها
+plotshape(golden_cross, title="Golden Cross", location=location.belowbar, color=color.green, style=shape.triangleup, size=size.normal)
+plotshape(death_cross, title="Death Cross", location=location.abovebar, color=color.red, style=shape.triangledown, size=size.normal)
+
+// هشدارها
+alertcondition(golden_cross, title="Golden Cross Alert", message="Golden Cross - سیگنال خرید")
+alertcondition(death_cross, title="Death Cross Alert", message="Death Cross - سیگنال فروش")
+
+// تنظیمات اضافی
+show_cloud = input.bool(true, title="Show EMA Cloud")
+if show_cloud
+    fill(plot(ema_fast_value), plot(ema_slow_value), color=ema_color, transparency=85, title="EMA Cloud")
+
+// نمایش اطلاعات
+var table info_table = table.new(position.top_left, 2, 5, bgcolor=color.white, border_width=1)
+if barstate.islast
+    table.cell(info_table, 0, 0, "Fast EMA", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 0, str.tostring(ema_fast_value, "#.##"), text_color=color.black)
+    table.cell(info_table, 0, 1, "Slow EMA", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 1, str.tostring(ema_slow_value, "#.##"), text_color=color.black)
+    table.cell(info_table, 0, 2, "Distance %", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 2, str.tostring(ema_distance_percent, "#.##"), text_color=color.black)
+    table.cell(info_table, 0, 3, "Trend", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 3, ema_fast_value > ema_slow_value ? "Bullish" : "Bearish", 
+               text_color=ema_fast_value > ema_slow_value ? color.green : color.red)
+    table.cell(info_table, 0, 4, "Signal", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 4, golden_cross ? "Buy" : death_cross ? "Sell" : "Hold", 
+               text_color=golden_cross ? color.green : death_cross ? color.red : color.gray)
