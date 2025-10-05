@@ -1,0 +1,207 @@
+//@version=5
+indicator("HTF Scalping Indicator for Gold/Forex", shorttitle="HTF Scalp", overlay=true, max_boxes_count=500, max_lines_count=500, max_labels_count=500)
+
+// ============================================================================
+// INPUT PARAMETERS
+// ============================================================================
+
+// HTF Analysis Settings
+htf1 = input.timeframe("5", "HTF 1 (Primary)", group="HTF Analysis")
+htf2 = input.timeframe("15", "HTF 2 (Secondary)", group="HTF Analysis")
+htf3 = input.timeframe("60", "HTF 3 (Major)", group="HTF Analysis")
+
+// Scalping Settings
+scalp_length = input.int(21, "Scalping MA Length", minval=1, group="Scalping")
+scalp_sensitivity = input.float(0.5, "Signal Sensitivity", minval=0.1, maxval=2.0, step=0.1, group="Scalping")
+min_pips = input.float(3.0, "Minimum Pip Movement", minval=0.5, step=0.5, group="Scalping")
+
+// Risk Management
+use_sl = input.bool(true, "Use Stop Loss", group="Risk Management")
+use_tp = input.bool(true, "Use Take Profit", group="Risk Management")
+sl_pips = input.float(5.0, "Stop Loss (Pips)", minval=1.0, step=0.5, group="Risk Management")
+tp_pips = input.float(10.0, "Take Profit (Pips)", minval=1.0, step=0.5, group="Risk Management")
+
+// Visual Settings
+show_htf_trend = input.bool(true, "Show HTF Trend", group="Visual")
+show_signals = input.bool(true, "Show Signals", group="Visual")
+show_levels = input.bool(true, "Show Support/Resistance", group="Visual")
+
+// ============================================================================
+// HTF ANALYSIS FUNCTIONS
+// ============================================================================
+
+// Get HTF data
+[htf1_ema, htf1_sma] = request.security(syminfo.tickerid, htf1, [ta.ema(close, 21), ta.sma(close, 50)], lookahead=barmerge.lookahead_off)
+[htf2_ema, htf2_sma] = request.security(syminfo.tickerid, htf2, [ta.ema(close, 21), ta.sma(close, 50)], lookahead=barmerge.lookahead_off)
+[htf3_ema, htf3_sma] = request.security(syminfo.tickerid, htf3, [ta.ema(close, 21), ta.sma(close, 50)], lookahead=barmerge.lookahead_off)
+
+// HTF Trend Analysis
+htf1_trend = htf1_ema > htf1_sma ? 1 : htf1_ema < htf1_sma ? -1 : 0
+htf2_trend = htf2_ema > htf2_sma ? 1 : htf2_ema < htf2_sma ? -1 : 0
+htf3_trend = htf3_ema > htf3_sma ? 1 : htf3_ema < htf3_sma ? -1 : 0
+
+// Overall HTF Trend (weighted)
+overall_htf_trend = (htf1_trend * 0.4 + htf2_trend * 0.4 + htf3_trend * 0.2)
+
+// HTF Support/Resistance
+htf1_high = request.security(syminfo.tickerid, htf1, ta.highest(high, 20), lookahead=barmerge.lookahead_off)
+htf1_low = request.security(syminfo.tickerid, htf1, ta.lowest(low, 20), lookahead=barmerge.lookahead_off)
+htf2_high = request.security(syminfo.tickerid, htf2, ta.highest(high, 20), lookahead=barmerge.lookahead_off)
+htf2_low = request.security(syminfo.tickerid, htf2, ta.lowest(low, 20), lookahead=barmerge.lookahead_off)
+
+// ============================================================================
+// SCALPING INDICATORS
+// ============================================================================
+
+// 1-minute scalping indicators
+ema_fast = ta.ema(close, 8)
+ema_slow = ta.ema(close, 21)
+rsi = ta.rsi(close, 14)
+macd_line = ta.ema(close, 12) - ta.ema(close, 26)
+macd_signal = ta.ema(macd_line, 9)
+macd_hist = macd_line - macd_signal
+
+// Bollinger Bands for volatility
+[bb_middle, bb_upper, bb_lower] = ta.bb(close, 20, 2)
+
+// ATR for volatility
+atr = ta.atr(14)
+
+// Price action
+price_above_ema = close > ema_fast
+price_below_ema = close < ema_fast
+price_near_bb_upper = close >= bb_upper * 0.98
+price_near_bb_lower = close <= bb_lower * 1.02
+
+// ============================================================================
+// SIGNAL GENERATION
+// ============================================================================
+
+// Scalping conditions
+bullish_scalp = price_above_ema and rsi > 50 and rsi < 70 and macd_hist > 0 and macd_hist > macd_hist[1]
+bearish_scalp = price_below_ema and rsi < 50 and rsi > 30 and macd_hist < 0 and macd_hist < macd_hist[1]
+
+// HTF alignment
+htf_bullish = overall_htf_trend > 0.2
+htf_bearish = overall_htf_trend < -0.2
+
+// Final signals
+long_signal = bullish_scalp and htf_bullish and not price_near_bb_upper
+short_signal = bearish_scalp and htf_bearish and not price_near_bb_lower
+
+// Signal filtering
+long_signal := long_signal and (close - close[1]) >= min_pips * syminfo.mintick
+short_signal := short_signal and (close[1] - close) >= min_pips * syminfo.mintick
+
+// ============================================================================
+// SUPPORT/RESISTANCE LEVELS
+// ============================================================================
+
+// Dynamic S/R levels
+resistance_level = htf1_high
+support_level = htf1_low
+
+// Additional S/R from HTF2
+resistance_level2 = htf2_high
+support_level2 = htf2_low
+
+// ============================================================================
+// RISK MANAGEMENT
+// ============================================================================
+
+// Calculate pip value
+pip_value = syminfo.mintick * 10
+
+// Stop Loss and Take Profit levels
+long_sl = use_sl ? close - (sl_pips * pip_value) : na
+long_tp = use_tp ? close + (tp_pips * pip_value) : na
+short_sl = use_sl ? close + (sl_pips * pip_value) : na
+short_tp = use_tp ? close - (tp_pips * pip_value) : na
+
+// ============================================================================
+// PLOTTING
+// ============================================================================
+
+// HTF Trend visualization
+plotshape(show_htf_trend and htf_bullish, "HTF Bullish", shape.triangleup, location.belowbar, color.green, size=size.small)
+plotshape(show_htf_trend and htf_bearish, "HTF Bearish", shape.triangledown, location.abovebar, color.red, size=size.small)
+
+// Scalping signals
+plotshape(show_signals and long_signal, "Long Signal", shape.labelup, location.belowbar, color.lime, text="LONG", textcolor=color.white, size=size.normal)
+plotshape(show_signals and short_signal, "Short Signal", shape.labeldown, location.abovebar, color.red, text="SHORT", textcolor=color.white, size=size.normal)
+
+// Support/Resistance levels
+plot(show_levels ? resistance_level : na, "Resistance 1", color.red, linewidth=2, style=plot.style_line)
+plot(show_levels ? support_level : na, "Support 1", color.green, linewidth=2, style=plot.style_line)
+plot(show_levels ? resistance_level2 : na, "Resistance 2", color.red, linewidth=1, style=plot.style_dashed)
+plot(show_levels ? support_level2 : na, "Support 2", color.green, linewidth=1, style=plot.style_dashed)
+
+// EMAs
+plot(ema_fast, "Fast EMA", color.blue, linewidth=1)
+plot(ema_slow, "Slow EMA", color.orange, linewidth=1)
+
+// Bollinger Bands
+p1 = plot(bb_upper, "BB Upper", color=color.gray, linewidth=1)
+p2 = plot(bb_lower, "BB Lower", color=color.gray, linewidth=1)
+fill(p1, p2, color=color.new(color.gray, 95), title="BB Fill")
+
+// ============================================================================
+// ALERTS
+// ============================================================================
+
+// Alert conditions
+alertcondition(long_signal, title="Long Signal", message="HTF Scalping: Long signal detected!")
+alertcondition(short_signal, title="Short Signal", message="HTF Scalping: Short signal detected!")
+alertcondition(htf_bullish and not htf_bullish[1], title="HTF Bullish", message="HTF Trend turned bullish")
+alertcondition(htf_bearish and not htf_bearish[1], title="HTF Bearish", message="HTF Trend turned bearish")
+
+// ============================================================================
+// TABLE FOR INFORMATION
+// ============================================================================
+
+if barstate.islast and show_signals
+    var table info_table = table.new(position.top_right, 2, 6, bgcolor=color.white, border_width=1)
+    
+    table.cell(info_table, 0, 0, "HTF Trend", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 0, overall_htf_trend > 0.2 ? "BULLISH" : overall_htf_trend < -0.2 ? "BEARISH" : "NEUTRAL", 
+               text_color=color.white, bgcolor=overall_htf_trend > 0.2 ? color.green : overall_htf_trend < -0.2 ? color.red : color.gray)
+    
+    table.cell(info_table, 0, 1, "RSI", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 1, str.tostring(math.round(rsi, 2)), text_color=color.black, bgcolor=color.white)
+    
+    table.cell(info_table, 0, 2, "MACD", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 2, str.tostring(math.round(macd_hist, 5)), text_color=color.black, bgcolor=color.white)
+    
+    table.cell(info_table, 0, 3, "ATR", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 3, str.tostring(math.round(atr, 5)), text_color=color.black, bgcolor=color.white)
+    
+    table.cell(info_table, 0, 4, "Price vs EMA", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 4, price_above_ema ? "ABOVE" : "BELOW", 
+               text_color=color.white, bgcolor=price_above_ema ? color.green : color.red)
+    
+    table.cell(info_table, 0, 5, "Signal", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 5, long_signal ? "LONG" : short_signal ? "SHORT" : "NONE", 
+               text_color=color.white, bgcolor=long_signal ? color.lime : short_signal ? color.red : color.gray)
+
+// ============================================================================
+// STRATEGY VERSION (Optional - for backtesting)
+// ============================================================================
+
+// Uncomment below for strategy version
+/*
+strategy("HTF Scalping Strategy", overlay=true, initial_capital=10000, default_qty_type=strategy.percent_of_equity, default_qty_value=10)
+
+if long_signal
+    strategy.entry("Long", strategy.long)
+    if use_sl
+        strategy.exit("Long SL/TP", "Long", stop=long_sl, limit=long_tp)
+    else if use_tp
+        strategy.exit("Long TP", "Long", limit=long_tp)
+
+if short_signal
+    strategy.entry("Short", strategy.short)
+    if use_sl
+        strategy.exit("Short SL/TP", "Short", stop=short_sl, limit=short_tp)
+    else if use_tp
+        strategy.exit("Short TP", "Short", limit=short_tp)
+*/
