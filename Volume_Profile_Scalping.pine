@@ -1,0 +1,67 @@
+//@version=5
+indicator("Volume Profile Scalping", shorttitle="Vol Profile", overlay=true)
+
+// تنظیمات حجم
+volume_length = input.int(20, title="Volume MA Length", minval=1)
+volume_threshold = input.float(1.5, title="Volume Threshold Multiplier", minval=0.1, step=0.1)
+
+// محاسبه میانگین حجم
+volume_ma = ta.sma(volume, volume_length)
+volume_ratio = volume / volume_ma
+
+// رنگ‌بندی بر اساس حجم
+volume_color = volume_ratio > volume_threshold ? color.yellow : 
+               volume_ratio > 1.0 ? color.orange : 
+               color.gray
+
+// رسم حجم
+plot(volume, title="Volume", color=volume_color, style=plot.style_histogram, transparency=70)
+
+// خط میانگین حجم
+plot(volume_ma, title="Volume MA", color=color.blue, linewidth=2)
+
+// سیگنال‌های حجم بالا
+high_volume = volume_ratio > volume_threshold
+plotshape(high_volume, title="High Volume", location=location.top, color=color.yellow, style=shape.diamond, size=size.small)
+
+// محاسبه VWAP
+vwap_value = ta.vwap(hlc3)
+
+// رسم VWAP
+plot(vwap_value, title="VWAP", color=color.purple, linewidth=2)
+
+// محاسبه فاصله از VWAP
+price_distance_from_vwap = ((close - vwap_value) / vwap_value) * 100
+
+// رنگ‌بندی کندل بر اساس موقعیت نسبت به VWAP
+candle_color = close > vwap_value ? color.green : color.red
+plotcandle(open, high, low, close, title="Price Candles", color=candle_color, wickcolor=candle_color, bordercolor=candle_color)
+
+// سیگنال‌های خرید و فروش بر اساس حجم و VWAP
+buy_signal = high_volume and close > vwap_value and close > open
+sell_signal = high_volume and close < vwap_value and close < open
+
+// نمایش سیگنال‌ها
+plotshape(buy_signal, title="Volume Buy Signal", location=location.belowbar, color=color.green, style=shape.triangleup, size=size.normal)
+plotshape(sell_signal, title="Volume Sell Signal", location=location.abovebar, color=color.red, style=shape.triangledown, size=size.normal)
+
+// هشدارها
+alertcondition(buy_signal, title="Volume Buy Alert", message="Volume Buy Signal - حجم بالا و قیمت بالای VWAP")
+alertcondition(sell_signal, title="Volume Sell Alert", message="Volume Sell Signal - حجم بالا و قیمت زیر VWAP")
+
+// نمایش اطلاعات
+var table info_table = table.new(position.top_right, 2, 6, bgcolor=color.white, border_width=1)
+if barstate.islast
+    table.cell(info_table, 0, 0, "Volume", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 0, str.tostring(volume, "#"), text_color=color.black)
+    table.cell(info_table, 0, 1, "Volume MA", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 1, str.tostring(volume_ma, "#"), text_color=color.black)
+    table.cell(info_table, 0, 2, "Volume Ratio", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 2, str.tostring(volume_ratio, "#.##"), text_color=color.black)
+    table.cell(info_table, 0, 3, "VWAP", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 3, str.tostring(vwap_value, "#.##"), text_color=color.black)
+    table.cell(info_table, 0, 4, "Distance %", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 4, str.tostring(price_distance_from_vwap, "#.##"), text_color=color.black)
+    table.cell(info_table, 0, 5, "Status", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 5, high_volume ? "High Volume" : "Normal Volume", 
+               text_color=high_volume ? color.yellow : color.gray)

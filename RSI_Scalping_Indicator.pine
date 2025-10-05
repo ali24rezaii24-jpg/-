@@ -1,0 +1,50 @@
+//@version=5
+indicator("RSI Scalping Indicator", shorttitle="RSI Scalp", overlay=false)
+
+// تنظیمات RSI
+rsi_length = input.int(14, title="RSI Length", minval=1)
+rsi_source = input.source(close, title="RSI Source")
+
+// تنظیمات سطوح
+rsi_oversold = input.int(30, title="RSI Oversold Level", minval=1, maxval=50)
+rsi_overbought = input.int(70, title="RSI Overbought Level", minval=50, maxval=100)
+
+// محاسبه RSI
+rsi_value = ta.rsi(rsi_source, rsi_length)
+
+// تنظیمات رنگ
+rsi_color = rsi_value > rsi_overbought ? color.red : 
+           rsi_value < rsi_oversold ? color.green : 
+           color.gray
+
+// رسم RSI
+plot(rsi_value, title="RSI", color=rsi_color, linewidth=2)
+
+// خطوط سطوح
+hline(rsi_overbought, title="Overbought", color=color.red, linestyle=hline.style_dashed)
+hline(rsi_oversold, title="Oversold", color=color.green, linestyle=hline.style_dashed)
+hline(50, title="Middle Line", color=color.gray, linestyle=hline.style_dotted)
+
+// سیگنال‌های خرید و فروش
+buy_signal = ta.crossover(rsi_value, rsi_oversold)
+sell_signal = ta.crossunder(rsi_value, rsi_overbought)
+
+// نمایش سیگنال‌ها
+plotshape(buy_signal, title="Buy Signal", location=location.bottom, color=color.green, style=shape.triangleup, size=size.small)
+plotshape(sell_signal, title="Sell Signal", location=location.top, color=color.red, style=shape.triangledown, size=size.small)
+
+// هشدارها
+alertcondition(buy_signal, title="RSI Buy Signal", message="RSI Buy Signal - قیمت ممکن است صعود کند")
+alertcondition(sell_signal, title="RSI Sell Signal", message="RSI Sell Signal - قیمت ممکن است نزول کند")
+
+// نمایش اطلاعات اضافی
+var table info_table = table.new(position.top_right, 2, 4, bgcolor=color.white, border_width=1)
+if barstate.islast
+    table.cell(info_table, 0, 0, "RSI Value", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 0, str.tostring(rsi_value, "#.##"), text_color=color.black)
+    table.cell(info_table, 0, 1, "Status", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 1, rsi_value > rsi_overbought ? "Overbought" : rsi_value < rsi_oversold ? "Oversold" : "Neutral", 
+               text_color=rsi_value > rsi_overbought ? color.red : rsi_value < rsi_oversold ? color.green : color.black)
+    table.cell(info_table, 0, 2, "Trend", text_color=color.black, bgcolor=color.gray)
+    table.cell(info_table, 1, 2, rsi_value > 50 ? "Bullish" : "Bearish", 
+               text_color=rsi_value > 50 ? color.green : color.red)
